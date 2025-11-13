@@ -13,6 +13,7 @@ interface DocumentLibraryProps {
   onFileUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onEditDocument: (doc: Document) => void;
   onDeleteDocument: (docId: string) => void;
+  onDownloadDocument: (doc: Document) => void;
   getFileIcon: (type: string) => string;
 }
 
@@ -25,6 +26,7 @@ export const DocumentLibrary = ({
   onFileUpload,
   onEditDocument,
   onDeleteDocument,
+  onDownloadDocument,
   getFileIcon,
 }: DocumentLibraryProps) => {
   return (
@@ -119,7 +121,16 @@ export const DocumentLibrary = ({
                 <Button 
                   variant="ghost" 
                   size="icon"
+                  onClick={() => onDownloadDocument(doc)}
+                  title="Скачать документ"
+                >
+                  <Icon name="Download" size={18} />
+                </Button>
+                <Button 
+                  variant="ghost" 
+                  size="icon"
                   onClick={() => onEditDocument(doc)}
+                  title="Редактировать теги"
                 >
                   <Icon name="Edit" size={18} />
                 </Button>
@@ -127,6 +138,7 @@ export const DocumentLibrary = ({
                   variant="ghost" 
                   size="icon"
                   onClick={() => onDeleteDocument(doc.id)}
+                  title="Удалить документ"
                 >
                   <Icon name="Trash2" size={18} />
                 </Button>

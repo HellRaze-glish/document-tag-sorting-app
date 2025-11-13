@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -29,8 +29,14 @@ const SAMPLE_DOCUMENTS: Document[] = [
 ];
 
 const Index = () => {
-  const [tags, setTags] = useState<Tag[]>(INITIAL_TAGS);
-  const [documents, setDocuments] = useState<Document[]>(SAMPLE_DOCUMENTS);
+  const [tags, setTags] = useState<Tag[]>(() => {
+    const saved = localStorage.getItem('docuvault_tags');
+    return saved ? JSON.parse(saved) : INITIAL_TAGS;
+  });
+  const [documents, setDocuments] = useState<Document[]>(() => {
+    const saved = localStorage.getItem('docuvault_documents');
+    return saved ? JSON.parse(saved) : SAMPLE_DOCUMENTS;
+  });
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [newTagName, setNewTagName] = useState('');
   const [newTagColor, setNewTagColor] = useState('#E5DEFF');
@@ -39,7 +45,16 @@ const Index = () => {
   const [editingDocument, setEditingDocument] = useState<Document | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    localStorage.setItem('docuvault_tags', JSON.stringify(tags));
+  }, [tags]);
+
+  useEffect(() => {
+    localStorage.setItem('docuvault_documents', JSON.stringify(documents));
+  }, [documents]);
 
   const toggleTag = (tagId: string) => {
     setSelectedTags(prev =>
@@ -58,7 +73,8 @@ const Index = () => {
         name: newTagName.startsWith('#') ? newTagName : `#${newTagName}`,
         color: newTagColor,
       };
-      setTags([...tags, newTag]);
+      const updatedTags = [...tags, newTag];
+      setTags(updatedTags);
       setNewTagName('');
       toast({
         title: 'Тег создан',
@@ -110,7 +126,8 @@ const Index = () => {
     if (pendingDoc) {
       const doc = JSON.parse(pendingDoc) as Document;
       doc.tags = selectedFileTags;
-      setDocuments([doc, ...documents]);
+      const updatedDocs = [doc, ...documents];
+      setDocuments(updatedDocs);
       localStorage.removeItem('pendingDocument');
       setUploadDialogOpen(false);
       setSelectedFileTags([]);
@@ -132,11 +149,12 @@ const Index = () => {
 
   const confirmEditTags = () => {
     if (editingDocument) {
-      setDocuments(documents.map(doc => 
+      const updatedDocs = documents.map(doc => 
         doc.id === editingDocument.id 
           ? { ...doc, tags: selectedFileTags }
           : doc
-      ));
+      );
+      setDocuments(updatedDocs);
       toast({
         title: 'Теги обновлены',
         description: `${editingDocument.name} теперь имеет ${selectedFileTags.length} тегов`,
@@ -149,7 +167,8 @@ const Index = () => {
 
   const deleteDocument = (docId: string) => {
     const doc = documents.find(d => d.id === docId);
-    setDocuments(documents.filter(d => d.id !== docId));
+    const updatedDocs = documents.filter(d => d.id !== docId);
+    setDocuments(updatedDocs);
     toast({
       title: 'Документ удален',
       description: `${doc?.name} удален из библиотеки`,
@@ -181,6 +200,70 @@ const Index = () => {
     setSelectedFileTags([]);
   };
 
+  const handleDownloadDocument = (doc: Document) => {
+    const blob = new Blob([`Документ: ${doc.name}\nТип: ${doc.type}\nРазмер: ${doc.size}\nДата: ${doc.date}\nТеги: ${doc.tags.join(', ')}`], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${doc.name}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast({
+      title: 'Документ экспортирован',
+      description: `Информация о ${doc.name} сохранена`,
+    });
+  };
+
+  const handleExportData = () => {
+    const data = {
+      tags,
+      documents,
+      exportDate: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `docuvault_backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast({
+      title: 'Данные экспортированы',
+      description: 'Резервная копия успешно создана',
+    });
+  };
+
+  const handleImportData = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target?.result as string);
+        if (data.tags && data.documents) {
+          setTags(data.tags);
+          setDocuments(data.documents);
+          toast({
+            title: 'Данные импортированы',
+            description: 'Резервная копия успешно восстановлена',
+          });
+        }
+      } catch (error) {
+        toast({
+          title: 'Ошибка импорта',
+          description: 'Не удалось прочитать файл',
+          variant: 'destructive',
+        });
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-7xl mx-auto space-y-6">
@@ -189,7 +272,23 @@ const Index = () => {
             <h1 className="text-3xl font-bold text-foreground">DocuVault</h1>
             <p className="text-muted-foreground mt-1">Система управления документами</p>
           </div>
-          <Dialog>
+          <div className="flex gap-2">
+            <Button variant="outline" className="gap-2" onClick={handleExportData}>
+              <Icon name="Download" size={18} />
+              Экспорт данных
+            </Button>
+            <Button variant="outline" className="gap-2" onClick={() => importInputRef.current?.click()}>
+              <Icon name="Upload" size={18} />
+              Импорт данных
+            </Button>
+            <input
+              ref={importInputRef}
+              type="file"
+              className="hidden"
+              accept=".json"
+              onChange={handleImportData}
+            />
+            <Dialog>
             <DialogTrigger asChild>
               <Button className="gap-2">
                 <Icon name="Plus" size={18} />
@@ -232,6 +331,7 @@ const Index = () => {
               </div>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
 
         <div className="grid grid-cols-12 gap-6">
@@ -260,6 +360,7 @@ const Index = () => {
               onFileUpload={handleFileUpload}
               onEditDocument={openEditDialog}
               onDeleteDocument={deleteDocument}
+              onDownloadDocument={handleDownloadDocument}
               getFileIcon={getFileIcon}
             />
           </div>
