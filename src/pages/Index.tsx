@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/hooks/use-toast';
 import Icon from '@/components/ui/icon';
 
 interface Tag {
@@ -43,10 +44,14 @@ const SAMPLE_DOCUMENTS: Document[] = [
 
 const Index = () => {
   const [tags, setTags] = useState<Tag[]>(INITIAL_TAGS);
-  const [documents] = useState<Document[]>(SAMPLE_DOCUMENTS);
+  const [documents, setDocuments] = useState<Document[]>(SAMPLE_DOCUMENTS);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [newTagName, setNewTagName] = useState('');
   const [newTagColor, setNewTagColor] = useState('#E5DEFF');
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [selectedFileTags, setSelectedFileTags] = useState<string[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
 
   const toggleTag = (tagId: string) => {
     setSelectedTags(prev =>
@@ -67,6 +72,67 @@ const Index = () => {
       };
       setTags([...tags, newTag]);
       setNewTagName('');
+      toast({
+        title: 'Тег создан',
+        description: `Тег ${newTag.name} успешно добавлен`,
+      });
+    }
+  };
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    const fileExtension = file.name.split('.').pop()?.toUpperCase() || 'FILE';
+    const fileSizeInMB = (file.size / (1024 * 1024)).toFixed(2);
+
+    const autoDetectedTags: string[] = [];
+    const fileName = file.name.toLowerCase();
+    
+    tags.forEach(tag => {
+      if (fileName.includes(tag.id.toLowerCase())) {
+        autoDetectedTags.push(tag.id);
+      }
+    });
+
+    setSelectedFileTags(autoDetectedTags);
+    setUploadDialogOpen(true);
+
+    const newDoc: Document = {
+      id: Date.now().toString(),
+      name: file.name,
+      type: fileExtension,
+      size: `${fileSizeInMB} MB`,
+      date: new Date().toISOString().split('T')[0],
+      tags: autoDetectedTags,
+    };
+
+    localStorage.setItem('pendingDocument', JSON.stringify(newDoc));
+  };
+
+  const toggleFileTag = (tagId: string) => {
+    setSelectedFileTags(prev =>
+      prev.includes(tagId) ? prev.filter(id => id !== tagId) : [...prev, tagId]
+    );
+  };
+
+  const confirmUpload = () => {
+    const pendingDoc = localStorage.getItem('pendingDocument');
+    if (pendingDoc) {
+      const doc = JSON.parse(pendingDoc) as Document;
+      doc.tags = selectedFileTags;
+      setDocuments([doc, ...documents]);
+      localStorage.removeItem('pendingDocument');
+      setUploadDialogOpen(false);
+      setSelectedFileTags([]);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      toast({
+        title: 'Документ загружен',
+        description: `${doc.name} успешно добавлен с ${doc.tags.length} тегами`,
+      });
     }
   };
 
@@ -241,10 +307,17 @@ const Index = () => {
                     )}
                   </p>
                 </div>
-                <Button variant="outline" className="gap-2">
+                <Button variant="outline" className="gap-2" onClick={() => fileInputRef.current?.click()}>
                   <Icon name="Upload" size={18} />
                   Загрузить документ
                 </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"
+                  onChange={handleFileUpload}
+                />
               </div>
 
               {selectedTags.length > 0 && (
@@ -329,6 +402,86 @@ const Index = () => {
             </Card>
           </div>
         </div>
+
+        <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+          <DialogContent className="bg-card max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Загрузка документа</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-6 mt-4">
+              <div className="p-4 bg-muted/30 rounded-lg">
+                <p className="text-sm text-muted-foreground mb-2">Файл готов к загрузке</p>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
+                    <Icon name="FileCheck" size={20} className="text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium">{localStorage.getItem('pendingDocument') && JSON.parse(localStorage.getItem('pendingDocument')!).name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {localStorage.getItem('pendingDocument') && JSON.parse(localStorage.getItem('pendingDocument')!).type} • 
+                      {localStorage.getItem('pendingDocument') && JSON.parse(localStorage.getItem('pendingDocument')!).size}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-base">Выберите теги для документа</Label>
+                  {selectedFileTags.length > 0 && (
+                    <span className="text-sm text-muted-foreground">Выбрано: {selectedFileTags.length}</span>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">Система автоматически распознала теги в названии файла</p>
+                <div className="grid grid-cols-2 gap-3 max-h-64 overflow-y-auto">
+                  {tags.map(tag => (
+                    <div
+                      key={tag.id}
+                      className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-all cursor-pointer ${
+                        selectedFileTags.includes(tag.id)
+                          ? 'border-primary bg-primary/10'
+                          : 'border-border hover:border-primary/50'
+                      }`}
+                      onClick={() => toggleFileTag(tag.id)}
+                    >
+                      <Checkbox
+                        checked={selectedFileTags.includes(tag.id)}
+                        onCheckedChange={() => toggleFileTag(tag.id)}
+                      />
+                      <span
+                        className="px-2 py-1 rounded text-sm font-medium"
+                        style={{ backgroundColor: tag.color, color: '#1A1F2C' }}
+                      >
+                        {tag.name}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => {
+                    setUploadDialogOpen(false);
+                    setSelectedFileTags([]);
+                    localStorage.removeItem('pendingDocument');
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = '';
+                    }
+                  }}
+                >
+                  Отмена
+                </Button>
+                <Button className="flex-1" onClick={confirmUpload}>
+                  <Icon name="Check" size={18} className="mr-2" />
+                  Загрузить документ
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
