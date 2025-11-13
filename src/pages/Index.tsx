@@ -50,6 +50,8 @@ const Index = () => {
   const [newTagColor, setNewTagColor] = useState('#E5DEFF');
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [selectedFileTags, setSelectedFileTags] = useState<string[]>([]);
+  const [editingDocument, setEditingDocument] = useState<Document | null>(null);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -134,6 +136,39 @@ const Index = () => {
         description: `${doc.name} успешно добавлен с ${doc.tags.length} тегами`,
       });
     }
+  };
+
+  const openEditDialog = (doc: Document) => {
+    setEditingDocument(doc);
+    setSelectedFileTags(doc.tags);
+    setEditDialogOpen(true);
+  };
+
+  const confirmEditTags = () => {
+    if (editingDocument) {
+      setDocuments(documents.map(doc => 
+        doc.id === editingDocument.id 
+          ? { ...doc, tags: selectedFileTags }
+          : doc
+      ));
+      toast({
+        title: 'Теги обновлены',
+        description: `${editingDocument.name} теперь имеет ${selectedFileTags.length} тегов`,
+      });
+      setEditDialogOpen(false);
+      setEditingDocument(null);
+      setSelectedFileTags([]);
+    }
+  };
+
+  const deleteDocument = (docId: string) => {
+    const doc = documents.find(d => d.id === docId);
+    setDocuments(documents.filter(d => d.id !== docId));
+    toast({
+      title: 'Документ удален',
+      description: `${doc?.name} удален из библиотеки`,
+      variant: 'destructive',
+    });
   };
 
   const getFileIcon = (type: string) => {
@@ -382,9 +417,22 @@ const Index = () => {
                           ) : null;
                         })}
                       </div>
-                      <Button variant="ghost" size="icon">
-                        <Icon name="MoreVertical" size={18} />
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button 
+                          variant="ghost" 
+                          size="icon"
+                          onClick={() => openEditDialog(doc)}
+                        >
+                          <Icon name="Edit" size={18} />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="icon"
+                          onClick={() => deleteDocument(doc.id)}
+                        >
+                          <Icon name="Trash2" size={18} />
+                        </Button>
+                      </div>
                     </div>
                   </Card>
                 ))}
@@ -477,6 +525,80 @@ const Index = () => {
                 <Button className="flex-1" onClick={confirmUpload}>
                   <Icon name="Check" size={18} className="mr-2" />
                   Загрузить документ
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+          <DialogContent className="bg-card max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Редактирование тегов документа</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-6 mt-4">
+              <div className="p-4 bg-muted/30 rounded-lg">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
+                    <Icon name={editingDocument ? getFileIcon(editingDocument.type) : 'File'} size={20} className="text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium">{editingDocument?.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {editingDocument?.type} • {editingDocument?.size}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-base">Выберите теги для документа</Label>
+                  {selectedFileTags.length > 0 && (
+                    <span className="text-sm text-muted-foreground">Выбрано: {selectedFileTags.length}</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3 max-h-64 overflow-y-auto">
+                  {tags.map(tag => (
+                    <div
+                      key={tag.id}
+                      className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-all cursor-pointer ${
+                        selectedFileTags.includes(tag.id)
+                          ? 'border-primary bg-primary/10'
+                          : 'border-border hover:border-primary/50'
+                      }`}
+                      onClick={() => toggleFileTag(tag.id)}
+                    >
+                      <Checkbox
+                        checked={selectedFileTags.includes(tag.id)}
+                        onCheckedChange={() => toggleFileTag(tag.id)}
+                      />
+                      <span
+                        className="px-2 py-1 rounded text-sm font-medium"
+                        style={{ backgroundColor: tag.color, color: '#1A1F2C' }}
+                      >
+                        {tag.name}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => {
+                    setEditDialogOpen(false);
+                    setEditingDocument(null);
+                    setSelectedFileTags([]);
+                  }}
+                >
+                  Отмена
+                </Button>
+                <Button className="flex-1" onClick={confirmEditTags}>
+                  <Icon name="Check" size={18} className="mr-2" />
+                  Сохранить изменения
                 </Button>
               </div>
             </div>
